@@ -1,0 +1,141 @@
+name: Upstream Sync
+
+# Keeps this installation on the latest upstream Mailflare while keeping its own
+# changes (see FORK.md): `main` mirrors upstream, and upstream is merged into the
+# deploy branch, which Cloudflare Workers Builds deploys on push. Nothing is pushed
+# to the deploy branch unless the merge is clean and the same checks upstream runs
+# (lint, type check, tests, build) pass, so a conflict or a broken upstream commit
+# leaves the live site as it was and fails this run, which GitHub emails about.
+#
+# Needs the MAILFLARE_UPDATE_TOKEN Actions secret: a fine-grained token for this
+# repository with Contents and Workflows read/write (GITHUB_TOKEN cannot push
+# changes to workflow files, which upstream merges can contain).
+
+on:
+  schedule:
+    # 10:00 in Los Angeles: 17:00 UTC while daylight saving time is on (PDT), 18:00 UTC
+    # otherwise (PST). The first step keeps only the one that matches today's offset.
+    - cron: "0 17 * * *"
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository != 'hieunc229/mailflare'
+    runs-on: ubuntu-latest
+    env:
+      UPSTREAM_REPOSITORY: ${{ vars.UPDATE_SOURCE_REPOSITORY || 'hieunc229/mailflare' }}
+      UPSTREAM_BRANCH: ${{ vars.UPSTREAM_BRANCH || 'main' }}
+      MIRROR_BRANCH: ${{ vars.MIRROR_BRANCH || 'main' }}
+      DEPLOY_BRANCH: ${{ vars.DEPLOY_BRANCH || 'personal' }}
+
+    steps:
+      - name: Run at 10:00 Los Angeles time only
+        id: clock
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          set -euo pipefail
+          # Compare against the cron that fired rather than the current hour, so a run
+          # GitHub starts late still counts.
+          offset="$(TZ=America/Los_Angeles date +%z)"
+          if [ "${offset}" = "-0700" ]; then expected="0 17 * * *"; else expected="0 18 * * *"; fi
+          if [ "${EVENT}" = "schedule" ] && [ "${SCHEDULE}" != "${expected}" ]; then
+            echo "Not 10:00 in Los Angeles for this trigger (${SCHEDULE}, offset ${offset}); skipping."
+            echo "run=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "run=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Check update token
+        if: steps.clock.outputs.run == 'true'
+        env:
+          UPDATE_TOKEN: ${{ secrets.MAILFLARE_UPDATE_TOKEN }}
+        run: |
+          if [ -z "${UPDATE_TOKEN}" ]; then
+            echo "::error::Add MAILFLARE_UPDATE_TOKEN (Contents + Workflows read/write) as a repository Actions secret."
+            exit 1
+          fi
+
+      - name: Checkout deploy branch
+        if: steps.clock.outputs.run == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DEPLOY_BRANCH }}
+          fetch-depth: 0
+          token: ${{ secrets.MAILFLARE_UPDATE_TOKEN }}
+
+      - name: Fetch upstream
+        if: steps.clock.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "mailflare-upstream-sync"
+          git config user.email "mailflare-upstream-sync@users.noreply.github.com"
+          git remote add upstream "https://github.com/${UPSTREAM_REPOSITORY}.git"
+          git fetch --no-tags upstream "${UPSTREAM_BRANCH}"
+          git fetch --no-tags origin "${MIRROR_BRANCH}" || true
+          echo "Upstream ${UPSTREAM_REPOSITORY}@${UPSTREAM_BRANCH} is $(git rev-parse --short "upstream/${UPSTREAM_BRANCH}")."
+
+      - name: Mirror upstream onto ${{ env.MIRROR_BRANCH }}
+        if: steps.clock.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          target="upstream/${UPSTREAM_BRANCH}"
+          if git rev-parse --verify --quiet "origin/${MIRROR_BRANCH}" >/dev/null \
+            && ! git merge-base --is-ancestor "origin/${MIRROR_BRANCH}" "${target}"; then
+            # Someone committed to the mirror branch; leave it alone rather than overwrite their work.
+            echo "::warning::${MIRROR_BRANCH} has commits that are not upstream; not mirroring it."
+            exit 0
+          fi
+          git push origin "${target}:refs/heads/${MIRROR_BRANCH}"
+
+      - name: Merge upstream into ${{ env.DEPLOY_BRANCH }}
+        id: merge
+        if: steps.clock.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          before="$(git rev-parse HEAD)"
+          if git merge-base --is-ancestor "upstream/${UPSTREAM_BRANCH}" HEAD; then
+            echo "${DEPLOY_BRANCH} already contains upstream; nothing to deploy."
+            echo "changed=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          if ! git merge --no-edit -m "Merge upstream ${UPSTREAM_REPOSITORY}@$(git rev-parse --short "upstream/${UPSTREAM_BRANCH}")" "upstream/${UPSTREAM_BRANCH}"; then
+            echo "::error::Upstream does not merge cleanly into ${DEPLOY_BRANCH}. Conflicting files:"
+            git diff --name-only --diff-filter=U | sed 's/^/  /'
+            git merge --abort
+            exit 1
+          fi
+          echo "Merged $(git rev-list --count "${before}..upstream/${UPSTREAM_BRANCH}") upstream commits."
+          echo "changed=true" >> "${GITHUB_OUTPUT}"
+
+      - name: Set up Node
+        if: steps.merge.outputs.changed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check the merged tree
+        if: steps.merge.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          npm ci
+          # Lint, the type check and one test read the generated migration bundle.
+          npm run db:bundle
+          npm run lint
+          npx tsc --noEmit
+          node --test tests/*.test.mjs
+          npm run build
+
+      - name: Push ${{ env.DEPLOY_BRANCH }} (Cloudflare deploys it)
+        if: steps.merge.outputs.changed == 'true'
+        run: git push origin "HEAD:refs/heads/${DEPLOY_BRANCH}"

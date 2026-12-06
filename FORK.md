@@ -1,0 +1,61 @@
+# This installation
+
+Upstream is [hieunc229/mailflare](https://github.com/hieunc229/mailflare). This fork adds a few things on
+top and follows upstream automatically.
+
+## Branches
+
+| Branch     | What it holds                                   | Deployed |
+|------------|-------------------------------------------------|----------|
+| `main`     | An exact mirror of upstream `main`              | no       |
+| `personal` | Upstream plus the changes below (default branch) | yes, by Cloudflare Workers Builds on every push |
+
+## Automatic updates
+
+`.github/workflows/upstream-sync.yml` runs every day at 10:00 Los Angeles time (and from the Actions tab with
+**Run workflow**). It mirrors upstream onto `main`, merges it into `personal`, runs lint, the type check, the
+tests and the build, and pushes `personal` only if all of that passes. A merge conflict or a failing check
+pushes nothing; the run fails and GitHub emails the repository owner.
+
+Setup, once:
+
+- Repository secret `MAILFLARE_UPDATE_TOKEN`: a fine-grained token for this repository with **Contents** and
+  **Workflows** read/write.
+- `personal` is the default branch (scheduled workflows run from the default branch only).
+- Disable upstream's **Dashboard Update** workflow (`deploy-update.yml`) in the Actions tab, and leave the
+  Worker's `GITHUB_UPDATE_TOKEN` unset: that workflow replaces the whole tree with upstream and would drop the
+  changes below.
+- The Workers Builds deploy command applies pending D1 migrations before deploying:
+  `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy`.
+
+Optional repository variables: `UPDATE_SOURCE_REPOSITORY`, `UPSTREAM_BRANCH`, `MIRROR_BRANCH`, `DEPLOY_BRANCH`.
+
+## Changes on top of upstream
+
+### Postmark sending
+
+A `postmark` choice per domain on the Domains page (`src/lib/email/postmark-api.ts`).
+
+- Worker secret `POSTMARK_SERVER_TOKEN` (required); variable `POSTMARK_MESSAGE_STREAM` (default `outbound`).
+- Sender domains are verified in Postmark itself; this server cannot check them, so the Domains page shows no
+  verification state for Postmark.
+- The stored Message-ID is `<MessageID@mtasv.net>`, the one Postmark puts on delivered mail, so replies thread.
+- Postmark refuses messages over 10 MB, so files beyond about 7 MB in total go as download links.
+
+### Mailboxes created on first mail
+
+Mail to an address on an opted-in domain that no mailbox, alias or catch-all claims creates that mailbox and
+is delivered to it (`src/lib/mailboxes/auto-create.ts`). Worker variables:
+
+- `AUTO_CREATE_MAILBOX_DOMAINS`: comma-separated hostnames.
+- `AUTO_CREATE_MAILBOX_OWNER`: login email of the account that owns new mailboxes.
+- `AUTO_CREATE_MAILBOX_DAILY_LIMIT`: new mailboxes per domain per 24 hours (default 20; `0` turns it off).
+  Past it, mail to new addresses bounces; existing mailboxes keep receiving.
+
+Block rules still run first, `name+tag@` goes to `name@`, disabled mailboxes stay disabled, and each creation
+is in the audit log (`mailbox.auto_create`).
+
+### Migration from mailroom
+
+`scripts/migrate-from-mailroom.mjs` copies mail from the earlier mailroom Worker (its D1 database and R2
+bucket) into mailflare. See the script's header for usage.
