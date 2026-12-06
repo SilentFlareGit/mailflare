@@ -342,12 +342,12 @@ export function LoginClient({
         </Button>
         {accessSignIn && !adding && (
           // A full page load, not client navigation: Cloudflare Access answers this path first.
-          <Button asChild variant="outline" className="h-11 w-full rounded-full">
-            <a href="/api/auth/access">
+          <form action="/api/auth/access" method="get">
+            <Button type="submit" variant="outline" className="h-11 w-full rounded-full">
               <Mail className="h-4 w-4" />
               {t("auth.accessSignIn")}
-            </a>
-          </Button>
+            </Button>
+          </form>
         )}
         <details className="text-center">
           <summary className="cursor-pointer list-none text-xs font-medium text-neutral-500 underline decoration-neutral-300 underline-offset-2 hover:text-neutral-800 [&::-webkit-details-marker]:hidden">
