@@ -2,6 +2,7 @@ import { getDb } from "@/db";
 import { recordRuleMatch, resolveInboundAddress, type RoutingDecision } from "@/lib/email/routing";
 import { matchReportAddress } from "@/lib/deliverability/report-address";
 import { forwardedMarker, MAILFLARE_FORWARDED_HEADER } from "@/lib/email/account-forwarding";
+import { autoCreateMailboxForRecipient } from "@/lib/mailboxes/auto-create";
 
 /** A routing decision, or `report`: DMARC report mail, which only the report queue consumer may touch. */
 export type IncomingDecision = RoutingDecision | { action: "report" };
@@ -33,9 +34,28 @@ export async function resolveIncomingMail(
 		if (decision?.ruleId) {
 			await recordRuleMatch(db, decision.ruleId).catch(() => undefined);
 		}
+		if (!decision) return await autoCreateDecision(env, db, to);
 		return decision;
 	} catch (error) {
 		console.error(`Routing resolution failed for ${to}`, error);
+		return null;
+	}
+}
+
+/**
+ * Nothing claimed the address: on a domain that opted in, create its mailbox and
+ * deliver there (the queue consumer then finds the mailbox like any other). Past
+ * the daily allowance the message is refused, so the sender learns it bounced
+ * instead of it vanishing.
+ */
+async function autoCreateDecision(env: CloudflareEnv, db: ReturnType<typeof getDb>, to: string): Promise<IncomingDecision | null> {
+	try {
+		const outcome = await autoCreateMailboxForRecipient(env, db, to);
+		if (!outcome) return null;
+		if (outcome.status === "limit" || outcome.status === "disabled") return { action: "reject", rejectReason: "Mailbox unavailable" };
+		return { action: "store", mailbox: outcome.mailbox };
+	} catch (error) {
+		console.error(`Mailbox auto-create failed for ${to}`, error);
 		return null;
 	}
 }
