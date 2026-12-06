@@ -3,9 +3,10 @@ name: Upstream Sync
 # Keeps this installation on the latest upstream Mailflare while keeping its own
 # changes (see FORK.md): `main` mirrors upstream, and upstream is merged into the
 # deploy branch, which Cloudflare Workers Builds deploys on push. Nothing is pushed
-# to the deploy branch unless the merge is clean and the same checks upstream runs
-# (lint, type check, tests, build) pass, so a conflict or a broken upstream commit
-# leaves the live site as it was and fails this run, which GitHub emails about.
+# to the deploy branch unless the merge is clean, builds, and adds no lint, type or
+# test failure that upstream does not already have (scripts/upstream-sync-check.sh),
+# so a conflict or a broken merge leaves the live site as it was and fails this run,
+# which GitHub emails about.
 #
 # Needs the MAILFLARE_UPDATE_TOKEN Actions secret: a fine-grained token for this
 # repository with Contents and Workflows read/write (GITHUB_TOKEN cannot push
@@ -129,12 +130,8 @@ jobs:
         run: |
           set -euo pipefail
           npm ci
-          # Lint, the type check and one test read the generated migration bundle.
-          npm run db:bundle
-          npm run lint
-          npx tsc --noEmit
-          node --test tests/*.test.mjs
-          npm run build
+          # Must build, and must not add lint, type or test failures upstream itself does not have.
+          scripts/upstream-sync-check.sh "upstream/${UPSTREAM_BRANCH}"
 
       - name: Push ${{ env.DEPLOY_BRANCH }} (Cloudflare deploys it)
         if: steps.merge.outputs.changed == 'true'

@@ -13,8 +13,9 @@ top and follows upstream automatically.
 ## Automatic updates
 
 `.github/workflows/upstream-sync.yml` runs every day at 10:00 Los Angeles time (and from the Actions tab with
-**Run workflow**). It mirrors upstream onto `main`, merges it into `personal`, runs lint, the type check, the
-tests and the build, and pushes `personal` only if all of that passes. A merge conflict or a failing check
+**Run workflow**). It mirrors upstream onto `main`, merges it into `personal`, and pushes `personal` only if the
+merged tree builds and adds no lint error, type error or failing test that upstream does not already have
+(`scripts/upstream-sync-check.sh`; upstream is not always green itself). A merge conflict or a failing check
 pushes nothing; the run fails and GitHub emails the repository owner.
 
 Setup, once:
