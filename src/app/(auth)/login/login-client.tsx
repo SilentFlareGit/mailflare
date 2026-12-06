@@ -341,13 +341,16 @@ export function LoginClient({
           {t("passkey.signIn")}
         </Button>
         {accessSignIn && !adding && (
-          // A full page load, not client navigation: Cloudflare Access answers this path first.
-          <form action="/api/auth/access" method="get">
-            <Button type="submit" variant="outline" className="h-11 w-full rounded-full">
+          // A plain link, so a full page load: Cloudflare Access answers this path first and redirects
+          // to its own sign-in host. Not <Link> (client navigation) and not a form, because the CSP's
+          // form-action 'self' blocks a form submission that redirects off-site.
+          <Button asChild variant="outline" className="h-11 w-full rounded-full">
+            {/* eslint-disable-next-line next/no-html-link-for-pages -- an API route behind Access, not a page */}
+            <a href="/api/auth/access">
               <Mail className="h-4 w-4" />
               {t("auth.accessSignIn")}
-            </Button>
-          </form>
+            </a>
+          </Button>
         )}
         <details className="text-center">
           <summary className="cursor-pointer list-none text-xs font-medium text-neutral-500 underline decoration-neutral-300 underline-offset-2 hover:text-neutral-800 [&::-webkit-details-marker]:hidden">
