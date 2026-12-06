@@ -41,8 +41,13 @@ import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 
 const POSTMARK_MESSAGE_ID_DOMAIN = "mtasv.net";
-const BATCH_MAX_MESSAGES = 20;
-const BATCH_MAX_BYTES = 18 * 1024 * 1024;
+// Small batches with a pause between them keep each import request inside the Workers Free plan's
+// CPU allowance; on a paid plan they only make the import a little slower.
+const BATCH_MAX_MESSAGES = 5;
+const BATCH_MAX_BYTES = 8 * 1024 * 1024;
+const BATCH_PAUSE_MS = 3000;
+const MAILFLARE_RETRIES = 11;
+const MAILFLARE_RETRY_SECONDS = 60;
 
 // ---------------------------------------------------------------- Cloudflare API
 
@@ -167,11 +172,21 @@ class Mailflare {
 		const headers = new Headers(init.headers);
 		headers.set("Authorization", `Bearer ${this.token}`);
 		headers.set("Origin", this.baseUrl);
-		const response = await fetch(`${this.baseUrl}${path}`, { ...init, headers });
-		const text = await response.text();
-		let data;
-		try { data = text ? JSON.parse(text) : {}; } catch { data = { error: `HTTP ${response.status} (non-JSON response)` }; }
-		return { response, data };
+		for (let attempt = 1; ; attempt++) {
+			const response = await fetch(`${this.baseUrl}${path}`, { ...init, headers });
+			const text = await response.text();
+			// On the Workers Free plan a run of heavy requests uses up the CPU burst allowance, and the
+			// Worker answers 503 (error 1102) until it refills a few minutes later. Imports are deduplicated,
+			// so sending the same batch again is safe.
+			if ((response.status === 429 || response.status === 503) && attempt < MAILFLARE_RETRIES) {
+				console.warn(`Mailflare answered ${response.status}; waiting ${MAILFLARE_RETRY_SECONDS}s (attempt ${attempt}/${MAILFLARE_RETRIES - 1})`);
+				await new Promise((resolve) => setTimeout(resolve, MAILFLARE_RETRY_SECONDS * 1000));
+				continue;
+			}
+			let data;
+			try { data = text ? JSON.parse(text) : {}; } catch { data = { error: `HTTP ${response.status} (non-JSON response)` }; }
+			return { response, data };
+		}
 	}
 
 	async mailboxesByAddress() {
@@ -422,6 +437,7 @@ async function runImport(cf, options) {
 				result.errors.push(...(data.errors ?? []));
 				batch = [];
 				batchBytes = 0;
+				await new Promise((resolve) => setTimeout(resolve, BATCH_PAUSE_MS));
 			};
 			for (const { message, read } of entries) {
 				let raw;
