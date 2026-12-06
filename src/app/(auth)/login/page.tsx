@@ -4,6 +4,8 @@ import { AuthGuard } from "@/components/auth/auth-guard";
 import { hasAdminAccount } from "@/lib/auth/setup";
 import { getUserFromSession, SESSION_COOKIE } from "@/lib/auth/session";
 import { getEnv } from "@/lib/cloudflare";
+import { readCloudflareAccessConfig } from "@/lib/auth/cloudflare-access-utils";
+import type { CloudflareAccessEnv } from "@/lib/auth/cloudflare-access-types";
 import { authPageMetadata } from "../auth-metadata";
 import { LoginClient } from "./login-client";
 
@@ -11,8 +13,9 @@ export const dynamic = "force-dynamic";
 
 export const generateMetadata = () => authPageMetadata("auth.signIn");
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ add?: string }> }) {
-	const adding = (await searchParams).add === "1";
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ add?: string; access?: string }> }) {
+	const params = await searchParams;
+	const adding = params.add === "1";
 	const env = getEnv();
 	if (!(await hasAdminAccount(env))) redirect("/setup");
 	const cookieStore = await cookies();
@@ -21,7 +24,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
 	return (
 		<AuthGuard mode="public" allowAuthenticated={adding}>
-			<LoginClient adding={adding} />
+			<LoginClient
+				adding={adding}
+				accessSignIn={readCloudflareAccessConfig(env as CloudflareAccessEnv) !== null}
+				accessError={params.access}
+			/>
 		</AuthGuard>
 	);
 }

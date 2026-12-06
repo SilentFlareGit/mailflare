@@ -57,6 +57,25 @@ is delivered to it (`src/lib/mailboxes/auto-create.ts`). Worker variables:
 Block rules still run first, `name+tag@` goes to `name@`, disabled mailboxes stay disabled, and each creation
 is in the audit log (`mailbox.auto_create`).
 
+### Sign-in through Cloudflare Access
+
+Besides passkeys and passwords, the login page offers **Email a code to my backup address**, which goes to
+`/api/auth/access`. A Cloudflare Access application guards only that path. Its login screen offers the
+identity providers the application allows: here a Cloudflare account (members of this account) and a one-time
+code emailed to the backup address. After Access lets the browser through, the route checks Access's signed
+token itself (RS256 against the team's published keys, issuer, audience and lifetime;
+`src/lib/auth/cloudflare-access.ts`), maps the identity to a Mailflare account and starts an ordinary session.
+The rest of the site is not behind Access, so passkeys keep working when Access does not.
+
+Worker variables, all required to show the button:
+
+- `CF_ACCESS_TEAM_DOMAIN`: the Zero Trust team domain, `https://<team>.cloudflareaccess.com`.
+- `CF_ACCESS_AUD`: the Application Audience (AUD) tag of the Access application.
+- `CF_ACCESS_LOGIN_USERS`: comma-separated `access-identity=mailflare-login-email` pairs. An identity that is not
+  listed cannot sign in even when Access lets it through.
+
+An Access sign-in counts as a full sign-in: it does not ask for the account's second factor.
+
 ### Migration from mailroom
 
 `scripts/migrate-from-mailroom.mjs` copies mail from the earlier mailroom Worker (its D1 database and R2

@@ -12,9 +12,7 @@ import {
 import { KeyRound, Mail, ShieldCheck } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import { AuthShell } from "@/components/auth/auth-shell";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button, Input, Label } from "@/design-system";
 import { TurnstileField } from "@/components/auth/turnstile";
 import { authErrorText } from "@/lib/auth/error-messages";
 import { isPasskeyCancellation } from "@/lib/auth/webauthn/browser-errors";
@@ -27,10 +25,28 @@ import {
 	submitPasskeyMfa,
 } from "./utils";
 
-export function LoginClient({ adding = false }: { adding?: boolean }) {
+export function LoginClient({
+  adding = false,
+  accessSignIn = false,
+  accessError,
+}: {
+  adding?: boolean;
+  /** Sign-in through Cloudflare Access is configured (FORK.md). */
+  accessSignIn?: boolean;
+  /** Why an Access sign-in sent the browser back here, from `?access=`. */
+  accessError?: string;
+}) {
   const { t } = useLanguage();
   const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() =>
+    accessError === "rate_limited"
+      ? t("authError.rateLimited")
+      : accessError === "unavailable"
+        ? t("auth.accessUnavailable")
+        : accessError
+          ? t("auth.accessDenied")
+          : null,
+  );
   const [loading, setLoading] = useState(false);
   const [turnstileReset, setTurnstileReset] = useState(0);
   // Set once the password is accepted for an account with a second factor.
@@ -324,6 +340,15 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
           <KeyRound className="h-4 w-4" />
           {t("passkey.signIn")}
         </Button>
+        {accessSignIn && !adding && (
+          // A full page load, not client navigation: Cloudflare Access answers this path first.
+          <Button asChild variant="outline" className="h-11 w-full rounded-full">
+            <a href="/api/auth/access">
+              <Mail className="h-4 w-4" />
+              {t("auth.accessSignIn")}
+            </a>
+          </Button>
+        )}
         <details className="text-center">
           <summary className="cursor-pointer list-none text-xs font-medium text-neutral-500 underline decoration-neutral-300 underline-offset-2 hover:text-neutral-800 [&::-webkit-details-marker]:hidden">
             {t("passkey.cantUse")}
