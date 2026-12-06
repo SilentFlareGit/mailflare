@@ -415,8 +415,15 @@ async function runImport(cf, options) {
 			const domainId = domainIds.get(hostname);
 			if (!domainId) throw new Error(`Add ${hostname} in Mailflare before importing ${mailbox.address}`);
 			if (options["no-create-mailboxes"]) throw new Error(`Mailflare has no mailbox ${mailbox.address}`);
-			mailboxId = await mailflare.createMailbox(domainId, localPart);
-			console.log(`Created mailbox ${mailbox.address}`);
+			try {
+				mailboxId = await mailflare.createMailbox(domainId, localPart);
+				console.log(`Created mailbox ${mailbox.address}`);
+			} catch (error) {
+				// A request answered 503 may still have created it (or mail to the address did meanwhile).
+				mailboxId = (await mailflare.mailboxesByAddress()).get(mailbox.address);
+				if (!mailboxId) throw error;
+				console.log(`Mailbox ${mailbox.address} already exists`);
+			}
 		}
 
 		const groups = new Map();
