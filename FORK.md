@@ -76,6 +76,12 @@ Worker variables, all required to show the button:
 
 An Access sign-in counts as a full sign-in: it does not ask for the account's second factor.
 
+### Custom domain only
+
+`wrangler.jsonc` sets `workers_dev` and `preview_urls` to `false`, so the Worker answers only at
+`mail.silentflare.com` (a Workers Custom Domain, attached in Cloudflare, with `APP_URL` set to it). Passkeys are
+bound to that hostname. To bring the workers.dev address back, remove those two lines and deploy.
+
 ### Migration from mailroom
 
 `scripts/migrate-from-mailroom.mjs` copies mail from the earlier mailroom Worker (its D1 database and R2
