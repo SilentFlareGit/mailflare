@@ -41,7 +41,8 @@ A `postmark` choice per domain on the Domains page (`src/lib/email/postmark-api.
 - Sender domains are verified in Postmark itself; this server cannot check them, so the Domains page shows no
   verification state for Postmark.
 - The stored Message-ID is `<MessageID@mtasv.net>`, the one Postmark puts on delivered mail, so replies thread.
-- Postmark refuses messages over 10 MB, so files beyond about 7 MB in total go as download links.
+- Postmark refuses messages over 10 MB, so files that would take the encoded message past that go as download
+  cards (`POSTMARK_MESSAGE_LIMIT_BYTES` in `src/lib/email/attachment-limits.ts`).
 
 ### Mailboxes created on first mail
 
