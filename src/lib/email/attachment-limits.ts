@@ -24,6 +24,8 @@ const CLOUDFLARE_MESSAGE_LIMIT_BYTES = 5 * 1024 * 1024;
 const MIME_SAFETY_MARGIN_BYTES = 256 * 1024;
 /** Resend and SES attach directly up to 20 MB: encoding grows a file by a third, and many receiving servers refuse messages over about 25 MB. Larger files go as download links. */
 const OTHER_PROVIDER_ATTACHMENT_BYTES = 20_000_000;
+/** Postmark refuses messages over 10 MB including base64-encoded attachments: about 7 MB of files once encoded. */
+const POSTMARK_ATTACHMENT_BYTES = 7_000_000;
 
 /** An error message when the files break the administrator's limit (each file and all files together), else null. */
 export function outgoingSizeError(sizes: number[], maxMb: number): string | null {
@@ -53,7 +55,8 @@ export function planAttachmentDelivery(provider: SendingProvider, sizes: number[
 			if (direct) used += encoded;
 			return !direct;
 		}
-		const direct = size <= OTHER_PROVIDER_ATTACHMENT_BYTES && used + size <= OTHER_PROVIDER_ATTACHMENT_BYTES;
+		const budget = provider === "postmark" ? POSTMARK_ATTACHMENT_BYTES : OTHER_PROVIDER_ATTACHMENT_BYTES;
+		const direct = size <= budget && used + size <= budget;
 		if (direct) used += size;
 		return !direct;
 	});

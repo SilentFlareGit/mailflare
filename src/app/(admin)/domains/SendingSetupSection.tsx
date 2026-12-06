@@ -19,6 +19,7 @@ const OPTIONS: { id: Option; titleKey: TranslationKey; descriptionKey: Translati
 	{ id: "cloudflare", titleKey: "domains.opt.cfEmail", descriptionKey: "domains.opt.cfSendDesc" },
 	{ id: "resend", titleKey: "domains.providerResend", descriptionKey: "domains.opt.resendSendDesc" },
 	{ id: "ses", titleKey: "domains.providerSes", descriptionKey: "domains.opt.sesSendDesc" },
+	{ id: "postmark", titleKey: "domains.providerPostmark", descriptionKey: "domains.opt.postmarkSendDesc" },
 ];
 
 type Props = {
@@ -38,7 +39,7 @@ type PresenceResponse = Partial<Present> & { resendStatus?: string | null; sesVe
 export default function SendingSetupSection({ domain, platform, onChange, busy, message, cloudflareConfig, cloudflareOk }: Props) {
 	const { t } = useLanguage();
 	const queryClient = useQueryClient();
-	const [present, setPresent] = useState<Present>({ cloudflare: null, resend: null, ses: null });
+	const [present, setPresent] = useState<Present>({ cloudflare: null, resend: null, ses: null, postmark: null });
 	const [resendStatus, setResendStatus] = useState<string | null>(null);
 	const [sesStatus, setSesStatus] = useState<string | null>(null);
 	const [reload, setReload] = useState(0);
@@ -50,11 +51,11 @@ export default function SendingSetupSection({ domain, platform, onChange, busy, 
 		requestJson<PresenceResponse>(`/api/domains/${domain.id}/sending`, "GET")
 			.then((data) => {
 				if (!active) return;
-				setPresent({ cloudflare: data.cloudflare ?? null, resend: data.resend ?? null, ses: data.ses ?? null });
+				setPresent({ cloudflare: data.cloudflare ?? null, resend: data.resend ?? null, ses: data.ses ?? null, postmark: null });
 				setResendStatus(data.resendStatus ?? null);
 				setSesStatus(data.sesVerified === null || data.sesVerified === undefined ? null : data.sesVerified ? "verified" : "pending");
 			})
-			.catch(() => { if (active) setPresent({ cloudflare: null, resend: null, ses: null }); });
+			.catch(() => { if (active) setPresent({ cloudflare: null, resend: null, ses: null, postmark: null }); });
 		return () => { active = false; };
 	}, [domain.id, domain.sendingProvider, reload]);
 
@@ -79,6 +80,8 @@ export default function SendingSetupSection({ domain, platform, onChange, busy, 
 	const okFor = (option: Option): boolean | null =>
 		option === "cloudflare" ? cloudflareOk
 		: option === "resend" ? (resendStatus === null ? null : resendStatus === "verified")
+		// Postmark verifies sender domains in its own account; this server cannot see that.
+		: option === "postmark" ? null
 		: (sesStatus === null ? null : sesStatus === "verified");
 
 	const selected = OPTIONS.find((option) => option.id === domain.sendingProvider)?.id;

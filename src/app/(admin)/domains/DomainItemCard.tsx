@@ -145,10 +145,10 @@ export default function DomainItemCard({
                 {t("domains.badge.receivingVia", { provider: item.receivingProvider === "ses" ? "Amazon SES" : "Resend" })}
               </Badge>
             )}
-            {item.sendingProvider === "resend" || item.sendingProvider === "ses" ? (
+            {item.sendingProvider === "resend" || item.sendingProvider === "ses" || item.sendingProvider === "postmark" ? (
               <Badge variant={statusVariant(provider.sendingReady)} className="gap-1">
                 {provider.sendingReady !== null && <StatusIcon ok={provider.sendingReady} className="h-3 w-3" />}
-                {t("domains.badge.sendingVia", { provider: item.sendingProvider === "ses" ? "Amazon SES" : "Resend" })}
+                {t("domains.badge.sendingVia", { provider: item.sendingProvider === "ses" ? "Amazon SES" : item.sendingProvider === "postmark" ? "Postmark" : "Resend" })}
               </Badge>
             ) : item.sendingProvider === "none" ? (
               <Badge variant="secondary" className="gap-1 opacity-50">
