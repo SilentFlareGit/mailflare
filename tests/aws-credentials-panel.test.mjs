@@ -44,21 +44,24 @@ await build({
 				await act(async () => {
 					root.render(createElement(LanguageProvider, { initialLocale: "en" }, createElement(Panel, { need: "sending" })));
 				});
+				// Each credential is its own row: type a value, then press that row's save button when it shows one.
+				// The panel stages fields until all three are present, then sends them in one PUT.
 				return async function fillAndSave() {
-					const inputs = container.querySelectorAll("input");
-					const setValue = (input, value) => {
-						const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set;
-						setter.call(input, value);
-						input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-					};
-					await act(async () => {
-						setValue(inputs[0], "AKIAIOSFODNN7EXAMPLE");
-						setValue(inputs[1], "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY");
-						setValue(inputs[2], "us-east-1");
-					});
-					await act(async () => {
-						container.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
-					});
+					const values = ["AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "us-east-1"];
+					const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set;
+					for (const [index, value] of values.entries()) {
+						const row = container.querySelectorAll("li")[index];
+						if (!row) throw new Error("no credential row " + index);
+						const input = row.querySelector("input");
+						// A row that is already staged shows its value as text; it needs nothing more.
+						if (!input) continue;
+						await act(async () => {
+							setter.call(input, value);
+							input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+						});
+						const button = container.querySelectorAll("li")[index].querySelector('button[aria-label^="Save "]');
+						if (button) await act(async () => { button.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
+					}
 				};
 			}
 		`,

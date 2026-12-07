@@ -24,6 +24,12 @@ globalThis.ResizeObserver = class {
 	observe() {}
 	disconnect() {}
 };
+// jsdom lays nothing out, so every clientWidth is 0. The split layout's root (the first element in each render
+// container) reads its width to decide on two columns, so it alone gets a desktop width.
+Object.defineProperty(dom.window.HTMLElement.prototype, "clientWidth", {
+	configurable: true,
+	get() { return this.parentElement?.parentElement === dom.window.document.body ? 1280 : 0; },
+});
 
 const mock = new Map([
 	["next/navigation", `
@@ -100,6 +106,7 @@ export function usePageLoading() {}
 export function useIsMobile() { return false; }
 export function useIsDesktop() { return globalThis.__testIsDesktop !== false; }
 export function useHasHover() { return true; }
+export function useIsSingleColumnViewport() { return globalThis.__testIsDesktop === false; }
 `],
 	["@/components/messages/use-conversation-view", `
 export function useConversationView() { return [true, () => {}]; }
@@ -208,16 +215,21 @@ globalThis.__testMailboxState = {
 	mailboxes: [],
 };
 
+// Like the real hook (SWR), each page answers with the same objects until its data changes; a fresh array on every
+// render would make the continuous split list re-store its pages forever.
+const messageListPages = new Map();
 globalThis.__testMessageList = (filters) => {
 	const offset = filters?.offset ?? 0;
-	const messages = allMessages.slice(offset, offset + 25);
-	return {
-		messages,
-		isLoading: false,
-		total: allMessages.length,
-		limit: 25,
-		updateMessages() {},
-	};
+	if (!messageListPages.has(offset)) {
+		messageListPages.set(offset, {
+			messages: allMessages.slice(offset, offset + 25),
+			isLoading: false,
+			total: allMessages.length,
+			limit: 25,
+			updateMessages() {},
+		});
+	}
+	return messageListPages.get(offset);
 };
 
 async function renderInbox({ desktop = true, twoColumnReading = true } = {}) {
@@ -275,13 +287,11 @@ test("opening a message keeps the selection on a page other than the first", asy
 	const { container, cleanup } = await renderInbox();
 	t.after(cleanup);
 
-	const nextPage = container.querySelector('button[aria-label="list.nextPage"]');
-	assert.ok(nextPage, "the first page has a next-page button");
-	await act(async () => {
-		nextPage.click();
-	});
-
-	const rowCheckbox = container.querySelectorAll('input[type="checkbox"]')[1];
+	// The split list scrolls continuously: the second page (m26 onwards) loads below the first instead of behind a
+	// next-page button. Checkbox 0 selects all, so row m26 is checkbox 26.
+	const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+	assert.equal(checkboxes.length, 31, "both pages are in the list");
+	const rowCheckbox = checkboxes[26];
 	await act(async () => {
 		rowCheckbox.click();
 	});

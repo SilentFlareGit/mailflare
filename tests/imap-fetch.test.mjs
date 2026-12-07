@@ -31,6 +31,14 @@ export { parseFetchFlags } from "./src/lib/import/imap-utils.ts";`,
 	logLevel: "silent",
 	plugins: [
 		{
+			name: "dns-query",
+			setup(pluginBuild) {
+				// Answer the public-host check with a public address instead of asking DoH, so the test needs no network.
+				pluginBuild.onResolve({ filter: /^@\/lib\/dns-query$/ }, () => ({ path: "dns", namespace: "mock-dns" }));
+				pluginBuild.onLoad({ filter: /.*/, namespace: "mock-dns" }, () => ({ loader: "js", contents: `export async function queryDns(name, type) { return type === "A" ? ["93.184.216.34"] : []; }` }));
+			},
+		},
+		{
 			name: "cloudflare-sockets",
 			setup(pluginBuild) {
 				pluginBuild.onLoad({ filter: /src[\\/]lib[\\/]import[\\/]imap\.ts$/ }, async (args) => {

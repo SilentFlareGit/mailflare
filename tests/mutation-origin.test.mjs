@@ -110,6 +110,7 @@ const EXEMPT = {
 	"auth/passkey/verify/route.ts": "pre-session passkey sign-in",
 	"auth/passkey/setup/options/route.ts": "pre-session, proves a single-use enrolment grant",
 	"auth/passkey/setup/verify/route.ts": "pre-session, proves a single-use enrolment grant",
+	"backups/recover/route.ts": "pre-session recovery (no account may be left to sign in with): 404 unless BACKUP_RECOVERY_SECRET is set, same-origin, rate limited, proves the secret",
 	"setup/domain/route.ts": "first-run setup, only works before any account exists",
 	"setup/domain/mx/route.ts": "first-run setup, only works before any account exists",
 	"setup/prepare/route.ts": "first-run setup, refuses a database that already has tables",

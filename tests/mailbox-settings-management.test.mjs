@@ -232,10 +232,13 @@ test("an alias cannot take an address another mailbox receives on all domains", 
 		UPDATE mailboxes SET use_all_domains=1 WHERE id='m-sam';
 	`);
 	const path = "/api/mailboxes/m-owner/aliases";
-	for (const localPart of ["sam", "s.am", "sam+billing"]) {
+	for (const localPart of ["sam", "s.am", "SAM"]) {
 		const taken = await aliases.POST(f.request("primary", path, "POST", { localPart, domainId: "three" }), context("m-owner"));
 		assert.equal(taken.status, 409);
 	}
+	// A +tag is reserved for plus addressing (name+tag@), so it is refused before any conflict check.
+	const tagged = await aliases.POST(f.request("primary", path, "POST", { localPart: "sam+billing", domainId: "three" }), context("m-owner"));
+	assert.equal(tagged.status, 400);
 	assert.equal(f.sql.prepare("SELECT count(*) AS count FROM mailbox_aliases").get().count, 0);
 	const free = await aliases.POST(f.request("primary", path, "POST", { localPart: "billing", domainId: "three" }), context("m-owner"));
 	assert.equal(free.status, 200);

@@ -14,6 +14,9 @@ after(() => rmSync(outDir, { recursive: true, force: true }));
 const stubs = {
 	"shared-attachments": `export const SHARED_ATTACHMENT_LINK_DAYS = 30;
 		export async function getOrCreateSharedAttachmentUrl(env, id, origin) { env.linked.push(id); return \`\${origin}/api/shared-files/link_\${id}\`; }`,
+	// The administrator's settings as a fresh installation has them (20 MB direct-attach budget, card style, no notice).
+	"attachment-policy": `export async function getDirectAttachMb(env) { return env.directAttachMb ?? 20; }
+		export async function getSharedFilesSettings() { return { sharedFilesNoticeEnabled: false, sharedFilesNoticeText: null, sharedFilesLinkDays: 30, sharedFilesNoticeLocale: null, sharedFilesCardStyle: "card" }; }`,
 };
 await build({
 	entryPoints: [join(root, "src/lib/email/cloud-attachment-utils.ts")],
@@ -23,7 +26,7 @@ await build({
 	plugins: [{
 		name: "stubs",
 		setup(b) {
-			b.onResolve({ filter: /^\.\/(shared-attachments)$/ }, (args) => ({ path: args.path.slice(2), namespace: "stub" }));
+			b.onResolve({ filter: /^\.\/(shared-attachments|attachment-policy)$/ }, (args) => ({ path: args.path.slice(2), namespace: "stub" }));
 			b.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({ contents: stubs[args.path], loader: "js" }));
 		},
 	}],
@@ -61,8 +64,10 @@ for (const provider of ["resend", "ses"]) {
 	});
 }
 
-test("Cloudflare attaches a 15.9 MB PDF that used to become a download link", async () => {
-	const env = makeEnv();
+test("Cloudflare attaches a 15.9 MB PDF that used to become a download link, once the budget is raised to 25 MB", async () => {
+	// Base64 makes it about 21.2 MB: past the 20 MB default, inside the 25 MB the administrator may allow.
+	assert.deepEqual((await prepareOutboundAttachments(makeEnv(), "cloudflare", [file("report.pdf", 15_900_000, "att_pdf")], message)).attachments, []);
+	const env = makeEnv({ directAttachMb: 25 });
 	const pdf = file("report.pdf", 15_900_000, "att_pdf");
 	const out = await prepareOutboundAttachments(env, "cloudflare", [pdf], message);
 	assert.deepEqual(out.attachments, [pdf]);

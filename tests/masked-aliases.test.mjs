@@ -229,13 +229,16 @@ test("POST rejects a local part that normalizes to nothing", async () => {
 	}
 });
 
-test("POST rejects normalized duplicates that only differ by dots or +tags", async () => {
+test("POST rejects normalized duplicates that only differ by dots or case, and names with a +tag", async () => {
 	// Routing resolves a.lice+x@example.test to the alice mailbox, so an alias
 	// claiming the same normalized address must be refused too.
 	const dotted = await aliasesRoute.POST(apiRequest("POST", { domainId: "d1", localPart: "a.lice" }), context("m1"));
 	assert.equal(dotted.status, 409);
+	const spaced = await aliasesRoute.POST(apiRequest("POST", { domainId: "d1", localPart: "S.h.o.p" }), context("m1"));
+	assert.equal(spaced.status, 409);
+	// A +tag is reserved for plus addressing, so the name is refused outright.
 	const tagged = await aliasesRoute.POST(apiRequest("POST", { domainId: "d1", localPart: "sh.op+extra" }), context("m1"));
-	assert.equal(tagged.status, 409);
+	assert.equal(tagged.status, 400);
 });
 
 test("routing cleanup still sees disabled aliases while sender lookups do not", async () => {

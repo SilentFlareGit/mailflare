@@ -39,10 +39,10 @@ function d1(sqlite) {
 	return { prepare, async batch(statements) { return Promise.all(statements.map((statement) => statement.run())); } };
 }
 
-function database(stop = migrations.length) {
+function database(skip = () => false) {
 	const sqlite = new Database(":memory:");
 	sqlite.pragma("foreign_keys = ON");
-	for (const migration of migrations.slice(0, stop)) for (const statement of migration.statements) sqlite.exec(statement);
+	for (const migration of migrations) if (!skip(migration)) for (const statement of migration.statements) sqlite.exec(statement);
 	sqlite.prepare("INSERT INTO users (id, email, name, password_hash, created_at) VALUES ('u1', 'u1@example.test', 'U', 'x', 1)").run();
 	sqlite.prepare("INSERT INTO domains (id, user_id, hostname, zone_id, created_at) VALUES ('d1', 'u1', 'example.test', 'z', 1)").run();
 	return sqlite;
@@ -70,7 +70,9 @@ test("a backup from a newer database restores onto one that has not applied the 
 	newer.prepare("INSERT INTO domain_deliverability (domain_id, updated_at, mta_sts_mode) VALUES ('d1', 1, 'none')").run();
 	newer.prepare("INSERT INTO deliverability_reports (id, domain_id, kind, report_key, received_at) VALUES ('r1', 'd1', 'dmarc', 'k', 1)").run();
 	const document = JSON.parse(new TextDecoder().decode(await exportDatabaseRecords(d1(newer))));
-	const older = database(migrations.findIndex((migration) => migration.name.startsWith("0101_")));
+	// Every other migration is applied, so the backup differs from the target only by the MTA-STS columns
+	// (stopping at 0100 would also leave out tables and columns of unrelated later migrations).
+	const older = database((migration) => migration.name.startsWith("0101_"));
 	assert.equal(older.prepare("SELECT count(*) AS n FROM pragma_table_info('domain_deliverability') WHERE name = 'mta_sts_mode'").get().n, 0);
 	await restoreWithBucket(d1(older), buffer(new TextEncoder().encode(JSON.stringify(document))));
 	assert.equal(older.prepare("SELECT count(*) AS n FROM domain_deliverability").get().n, 1);

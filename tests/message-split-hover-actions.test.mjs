@@ -22,6 +22,11 @@ globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.win
 globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
 globalThis.localStorage = dom.window.localStorage;
 globalThis.sessionStorage = dom.window.sessionStorage;
+// jsdom has no ResizeObserver; the list measures rows with one.
+globalThis.ResizeObserver = class {
+	observe() {}
+	disconnect() {}
+};
 
 const languageStub = `
 export function useLanguage() {
@@ -49,6 +54,7 @@ export async function confirmDestructive(message) {
   return globalThis.__confirmDestructive === true;
 }
 export async function alertDialog() {}
+export function Skeleton({ className }) { return React.createElement("div", { className, "aria-hidden": "true" }); }
 `;
 
 const iconStub = `
@@ -74,6 +80,7 @@ export const Trash2 = Icon;
 export const Tag = Icon;
 export const Inbox = Icon;
 export const Undo2 = Icon;
+export const Calendar04 = Icon;
 `;
 
 const rowActionsUtilsStub = `
@@ -245,11 +252,15 @@ test("the compact rail keeps a small primary set and reaches the rest from overf
 
 	const rail = container.querySelector("div.absolute");
 	assert.ok(rail, "the action rail is absolute inside the row");
-	assert.match(rail.className, /(^|\s)bg-blue-50(\s|$)/, "the active row uses the active-row surface");
-	assert.match(rail.className, /(^|\s)h-8(\s|$)/, "the rail is content-sized instead of spanning the row");
-	assert.match(rail.className, /(^|\s)rounded-full(\s|$)/);
-	assert.match(rail.className, /has-\[\[data-state=open\]\]:opacity-100/, "the pill stays visible while the overflow menu is open");
-	assert.doesNotMatch(rail.className, /(^|\s)inset-y-0(\s|$)/, "the rail has no full-height dead click area");
+	// Since the Nov 2026 row redesign the rail sits at the row's bottom right on the row's own surface,
+	// so an active, unread or hovered row needs no colour of its own here.
+	assert.match(rail.className, /(^|\s)bg-\(--row-bg\)(\s|$)/, "the rail takes the row's surface");
+	assert.match(rail.className, /(^|\s)bottom-0(\s|$)/);
+	assert.match(rail.className, /(^|\s)right-0(\s|$)/);
+	assert.match(rail.className, /has-\[\[data-state=open\]\]:opacity-100/, "the rail stays visible while the overflow menu is open");
+	assert.doesNotMatch(rail.className, /(^|\s)inset-y-0(\s|$)/, "the rail does not span the row's height");
+	assert.match(rail.className, /(^|\s)pointer-events-none(\s|$)/, "the rail itself catches no clicks");
+	assert.match(rail.className, /group-hover:\*:pointer-events-auto/, "only its buttons do, once the row is hovered");
 	assert.equal(container.querySelector('[aria-label="actions.unsubscribe"]')?.dataset.iconOnly, "true", "the unsubscribe action is icon-sized in the compact rail");
 
 	assert.ok(button(container, "common.archive"), "archive stays a direct primary action");
@@ -270,7 +281,7 @@ test("the compact rail keeps a small primary set and reaches the rest from overf
 		compact: true,
 		active: false,
 	});
-	assert.match(container.querySelector("div.absolute").className, /(^|\s)bg-neutral-50(\s|$)/, "a normal row uses the row surface");
+	assert.match(container.querySelector("div.absolute").className, /(^|\s)bg-\(--row-bg\)(\s|$)/, "a normal row's rail still takes the row surface");
 	assert.ok(menuItem(container, "common.markUnread"), "the overflow action follows the current read state");
 });
 
@@ -466,6 +477,7 @@ export function useSelectedMailbox() {
 export function useIsMobile() { return globalThis.__isMobile === true; }
 export function useIsDesktop() { return globalThis.__isDesktop !== false; }
 export function useHasHover() { return globalThis.__hasHover !== false; }
+export function useIsSingleColumnViewport() { return globalThis.__isMobile === true; }
 `],
 	["@/hooks/use-message-counts", `
 export function useMessageCounts() {
@@ -698,23 +710,23 @@ test("the compact list exposes actions only beside an open desktop reader", asyn
 	const activeActions = rowActions(open.container, "m1");
 	assert.ok(activeActions, "the open row keeps its hover actions in the split list");
 	assert.equal(activeActions.dataset.compact, "true");
-	assert.equal(activeActions.dataset.active, "true");
+	// The row sets --row-bg and the rail paints with it, so the open row's rail needs no active prop of its own.
+	assert.match(activeActions.parentElement.className, /\[--row-bg:var\(--color-blue-50\)\]/, "the open row uses the active-row surface");
 	assert.ok(rowActions(open.container, "m2"), "every eligible row can be acted on from the list");
 	assert.match(
 		rowActions(open.container, "m2").parentElement.className,
-		/focus-within:bg-neutral-50/,
+		/focus-within:\[--row-bg:var\(--color-neutral-50\)\]/,
 		"keyboard focus uses the same row surface as the rail",
 	);
 
-	const hidden = await renderFolderPage({ selectedMessageId: "m1", desktop: false });
-	t.after(hidden.cleanup);
-	assert.equal(rowActions(hidden.container, "m1"), null, "the hidden tablet list does not add desktop hover actions");
+	// Since the Nov 2026 list revamp the rail depends on hover, not on a desktop width, so there is no tablet case.
 
 	const coarse = await renderFolderPage({ selectedMessageId: "m1", hover: false });
 	t.after(coarse.cleanup);
 	assert.equal(rowActions(coarse.container, "m1"), null, "wide touch screens get no invisible hover-only rail");
 
-	const mobile = await renderFolderPage({ selectedMessageId: "m1", desktop: false, mobile: true });
+	// Phones have no hover, which is what keeps the rail off their rows.
+	const mobile = await renderFolderPage({ selectedMessageId: "m1", desktop: false, mobile: true, hover: false });
 	t.after(mobile.cleanup);
 	assert.equal(rowActions(mobile.container, "m1"), null, "mobile keeps its swipe-only rows");
 

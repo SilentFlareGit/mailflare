@@ -20,6 +20,11 @@ for (const key of ["window", "document", "HTMLElement", "Element", "Node", "Even
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
 globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
+// jsdom has no ResizeObserver; the list measures rows with one.
+globalThis.ResizeObserver = class {
+	observe() {}
+	disconnect() {}
+};
 
 const mocks = new Map([
 	["next/link", `
@@ -272,7 +277,8 @@ test("refresh keeps the current filters and page, and preserves the selection", 
 		],
 		counts: [() => jsonResponse(countsBody())],
 	});
-	const { container, cleanup } = await renderPage(true);
+	// The full-width list is paged; the compact split list scrolls continuously and has no page buttons.
+	const { container, cleanup } = await renderPage();
 	t.after(cleanup);
 
 	await act(async () => {
