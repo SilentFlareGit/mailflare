@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BRANDING_ICON_ACCEPT, saveBranding } from "./utils";
+import { SHOW_PRICING } from "@/lib/fork/pricing";
 
 export default function BrandingPage() {
 	const { t } = useLanguage();
@@ -46,11 +47,13 @@ export default function BrandingPage() {
 						<CardTitle className="flex items-center gap-2"><LockKeyhole className="h-5 w-5" />{t("branding.licenseRequired")}</CardTitle>
 						<CardDescription>{t("branding.originalNote")}</CardDescription>
 					</CardHeader>
-					<CardContent className="flex flex-col gap-3 pt-6 sm:flex-row">
-						<Button asChild>
-							<Link href="/licenses">{t("license.view")}</Link>
-						</Button>
-					</CardContent>
+					{SHOW_PRICING && (
+						<CardContent className="flex flex-col gap-3 pt-6 sm:flex-row">
+							<Button asChild>
+								<Link href="/licenses">{t("license.view")}</Link>
+							</Button>
+						</CardContent>
+					)}
 				</Card>
 			</div>
 		);

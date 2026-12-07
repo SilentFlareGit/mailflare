@@ -82,6 +82,13 @@ An Access sign-in counts as a full sign-in: it does not ask for the account's se
 `mail.silentflare.com` (a Workers Custom Domain, attached in Cloudflare, with `APP_URL` set to it). Passkeys are
 bound to that hostname. To bring the workers.dev address back, remove those two lines and deploy.
 
+### No pricing buttons
+
+`SHOW_PRICING` in `src/lib/fork/pricing.ts` is `false`, which hides every link to the licence and pricing page:
+the **Upgrade** button in the top bar, **Licenses** in the admin menu and on the admin overview, and the
+licence buttons on the Branding page and the Accounts "Pro or Team required" notice. `/licenses` still opens if
+typed in. Set it to `true` to bring them back.
+
 ### Migration from mailroom
 
 `scripts/migrate-from-mailroom.mjs` copies mail from the earlier mailroom Worker (its D1 database and R2

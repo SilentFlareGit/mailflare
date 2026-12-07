@@ -6,12 +6,14 @@ import { useLanguage } from "@/components/language-provider";
 import type { LicenseStatus } from "@/lib/licenses/types";
 import { loadLicenseIndicatorStatus } from "./license-indicator-utils";
 import { LICENSE_STATUS_CHANGED_EVENT } from "@/lib/licenses/constants";
+import { SHOW_PRICING } from "@/lib/fork/pricing";
 
 export function LicenseIndicator() {
 	const { t } = useLanguage();
 	const [license, setLicense] = useState<LicenseStatus | null>(null);
 
 	useEffect(() => {
+		if (!SHOW_PRICING) return;
 		let cancelled = false;
 
 		function load() {
@@ -28,7 +30,7 @@ export function LicenseIndicator() {
 		};
 	}, []);
 
-	if (!license || license.active) return null;
+	if (!SHOW_PRICING || !license || license.active) return null;
 
 	return (
 		<Link
