@@ -16,6 +16,7 @@ import { Button, Input, Label } from "@/design-system";
 import { TurnstileField } from "@/components/auth/turnstile";
 import { authErrorText } from "@/lib/auth/error-messages";
 import { isPasskeyCancellation } from "@/lib/auth/webauthn/browser-errors";
+import { PASSWORD_SIGN_IN } from "@/lib/fork/sign-in";
 import {
 	finishPasskeyLogin,
 	requestPasskeyLoginOptions,
@@ -64,7 +65,8 @@ export function LoginClient({
   // conditional mediation: it never opens a modal on its own.
   useEffect(() => {
     let cancelled = false;
-    if (!browserSupportsWebAuthn()) return;
+    // Without the email field there is nothing for the browser to offer the passkey in.
+    if (!PASSWORD_SIGN_IN || !browserSupportsWebAuthn()) return;
     void (async () => {
       try {
         if (!(await browserSupportsWebAuthnAutofill())) return;
@@ -272,6 +274,46 @@ export function LoginClient({
             {t("auth.backToSignIn")}
           </button>
         </form>
+      </AuthShell>
+    );
+  }
+
+  if (!PASSWORD_SIGN_IN) {
+    // Fork (FORK.md): Cloudflare Access (a Cloudflare account or a code to the backup address) and passkeys only.
+    return (
+      <AuthShell
+        icon={Mail}
+        title={adding ? t("auth.addAnother") : t("auth.signIn")}
+        description={t("auth.accessSignInDescription")}
+      >
+        <div className="space-y-5">
+          {accessSignIn && (
+            // A plain link, so a full page load: Cloudflare Access answers this path first and redirects
+            // to its own sign-in host (the CSP's form-action 'self' would block a form doing that).
+            <Button asChild className="h-11 w-full rounded-full">
+              {/* eslint-disable-next-line next/no-html-link-for-pages -- an API route behind Access, not a page */}
+              <a href="/api/auth/access">
+                <ShieldCheck className="h-4 w-4" />
+                {t("auth.accessSignIn")}
+              </a>
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant={accessSignIn ? "outline" : "default"}
+            className="h-11 w-full rounded-full"
+            disabled={loading}
+            onClick={() => void onPasskey()}
+          >
+            <KeyRound className="h-4 w-4" />
+            {t("passkey.signIn")}
+          </Button>
+          {error && (
+            <p id="login-error" role="alert" className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+              {error}
+            </p>
+          )}
+        </div>
       </AuthShell>
     );
   }

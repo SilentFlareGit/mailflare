@@ -2,7 +2,7 @@
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useRef, useState } from "react";
-import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
+import { browserSupportsWebAuthn, WebAuthnError } from "@simplewebauthn/browser";
 import { AlertTriangle, CheckCircle2, KeyRound, Pencil, Plus, ShieldCheck, ShieldOff, Trash2 } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,21 @@ import { authErrorText } from "@/lib/auth/error-messages";
 import { isPasskeyCancellation, isPasskeyUnsupported } from "@/lib/auth/webauthn/browser-errors";
 import { ClientRequestError } from "@/lib/http/client-error";
 import type { StepUpAction } from "@/lib/auth/webauthn/step-up-types";
+import { readPasskeyGrant } from "@/lib/fork/sign-in";
+
+/** Where the step-up dialog confirms a new passkey through Cloudflare Access (FORK.md). */
+const ACCESS_PASSKEY_STEP_UP = "/api/auth/access?step_up=passkey.add";
+
+/**
+ * The authenticator already holds a credential for this account (often one synced from another device),
+ * so it refuses to make a second one. Says that, instead of a generic failure.
+ */
+function explainRegistrationError(error: unknown): unknown {
+	if (error instanceof WebAuthnError && error.code === "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED") {
+		return new ClientRequestError(error.message, "passkey_on_device");
+	}
+	return error;
+}
 
 /** The security changes the first-passkey choice can ask for, in order. */
 type PolicyStep = "mfa.disable" | "password.remove" | "second_factor.toggle";
@@ -31,7 +46,13 @@ type PendingAction =
 export function PasskeySettings() {
 	const { t } = useLanguage();
 	const { status, error: loadFailed } = useSecurityStatus();
-	const [addOpen, setAddOpen] = useState(false);
+	// Back from the Cloudflare Access step-up (FORK.md) with a passkey.add grant in the fragment: keep it
+	// and ask for the name straight away. Nothing here renders before the status loads, so reading the
+	// address during the first render cannot differ between server and browser output.
+	const [accessGrant, setAccessGrant] = useState<string | null>(() =>
+		typeof window === "undefined" ? null : readPasskeyGrant(window.location.hash),
+	);
+	const [addOpen, setAddOpen] = useState(() => accessGrant !== null);
 	const [name, setName] = useState("");
 	const [pending, setPending] = useState<PendingAction | null>(null);
 	const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null);
@@ -45,6 +66,38 @@ export function PasskeySettings() {
 	const [notice, setNotice] = useState<string | null>(null);
 	/** Set when the step that just finished enrolled the first passkey. */
 	const choiceAfterAdd = useRef(false);
+	const [addError, setAddError] = useState<string | null>(null);
+	const [adding, setAdding] = useState(false);
+
+	// Take the grant out of the address bar once it is held in state.
+	useEffect(() => {
+		if (readPasskeyGrant(window.location.hash)) {
+			window.history.replaceState(null, "", window.location.pathname + window.location.search + "#passkeys");
+		}
+	}, []);
+
+	async function addWithAccessGrant(grant: string, passkeyName: string) {
+		setAdding(true);
+		setAddError(null);
+		try {
+			await addPasskey(passkeyName, grant).catch((error) => {
+				throw explainRegistrationError(error);
+			});
+			setAccessGrant(null);
+			setName("");
+			setAddOpen(false);
+			await refreshSecurityStatus(true);
+		} catch (error) {
+			// A cancelled prompt leaves the grant unspent, so it can be tried again.
+			if (isPasskeyCancellation(error)) return;
+			const code = error instanceof ClientRequestError ? error.code : undefined;
+			// The grant was spent or has expired: confirm again.
+			if (code === "verification_required") setAccessGrant(null);
+			setAddError(isPasskeyUnsupported(error) ? t("passkey.browserUnsupported") : authErrorText(code, t, "passkey.verifyFailed"));
+		} finally {
+			setAdding(false);
+		}
+	}
 
 	// Keep the recognition badge long enough to notice, then return the list to
 	// its resting state without another click.
@@ -88,7 +141,9 @@ export function PasskeySettings() {
 		if (!pending) return false;
 		try {
 			if (pending.type === "add") {
-				await addPasskey(pending.name, token);
+				await addPasskey(pending.name, token).catch((error) => {
+					throw explainRegistrationError(error);
+				});
 				setName("");
 				await refreshSecurityStatus(true);
 				choiceAfterAdd.current = pending.first && pending.hadPassword;
@@ -288,12 +343,22 @@ export function PasskeySettings() {
 				</ul>
 			)}
 
-			<Dialog open={addOpen} onOpenChange={setAddOpen}>
+			<Dialog
+				open={addOpen}
+				onOpenChange={(open) => {
+					setAddOpen(open);
+					if (!open) setAddError(null);
+				}}
+			>
 				<DialogContent className="sm:max-w-[440px]">
 					<form
 						className="space-y-4"
 						onSubmit={(event) => {
 							event.preventDefault();
+							if (accessGrant) {
+								void addWithAccessGrant(accessGrant, name.trim());
+								return;
+							}
 							setAddOpen(false);
 							setPending({
 								type: "add",
@@ -320,7 +385,9 @@ export function PasskeySettings() {
 							/>
 							<p className="text-xs leading-5 text-neutral-500">{t("passkey.nameHint")}</p>
 						</div>
-						<Button type="submit">{t("common.continue")}</Button>
+						{accessGrant && <p role="status" className="text-sm text-neutral-600">{t("passkey.accessVerified")}</p>}
+						{addError && <p role="alert" className="text-sm text-red-600">{addError}</p>}
+						<Button type="submit" disabled={adding}>{adding ? t("passkey.waiting") : t("common.continue")}</Button>
 					</form>
 				</DialogContent>
 			</Dialog>
@@ -408,6 +475,7 @@ export function PasskeySettings() {
 					choiceAfterAdd.current = false;
 					setChoiceOpen(true);
 				}}
+				accessHref={pending?.type === "add" && status.accessStepUp ? ACCESS_PASSKEY_STEP_UP : undefined}
 				onAuthorized={authorized}
 			/>
 		</div>

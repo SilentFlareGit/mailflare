@@ -28,6 +28,7 @@ export function StepUpDialog({
 	description,
 	step,
 	targetUserId,
+	accessHref,
 	onOpenChange,
 	onAuthorized,
 }: {
@@ -42,6 +43,8 @@ export function StepUpDialog({
 	/** Position in a multi-step flow, so each confirmation says where it is. */
 	step?: { current: number; total: number };
 	targetUserId?: string;
+	/** Fork (FORK.md): where to confirm through Cloudflare Access instead, a full page load. */
+	accessHref?: string;
 	onOpenChange: (open: boolean) => void;
 	/** Return true to keep the dialog open for the next step of the same flow. */
 	onAuthorized: (stepUpToken: string) => void | boolean | Promise<void | boolean>;
@@ -162,7 +165,17 @@ export function StepUpDialog({
 						</Button>
 					</form>
 				)}
-				{!canUsePasskey && !passwordPathAllowed && (
+				{accessHref && (
+					// A plain link, so a full page load: Cloudflare Access answers this path first.
+					<Button asChild variant={canUsePasskey || passwordPathAllowed ? "outline" : "default"} className="w-full">
+						{/* eslint-disable-next-line next/no-html-link-for-pages -- an API route behind Access, not a page */}
+						<a href={accessHref}>
+							<ShieldCheck className="h-4 w-4" />
+							{t("passkey.verifyWithAccess")}
+						</a>
+					</Button>
+				)}
+				{!canUsePasskey && !passwordPathAllowed && !accessHref && (
 					<p role="alert" className="text-sm text-red-600">{t("passkey.verifyUnavailable")}</p>
 				)}
 				{canUsePasskey && passwordPathAllowed && !showPassword && (

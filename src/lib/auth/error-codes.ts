@@ -10,6 +10,8 @@ export type AuthErrorCode =
 	| "passkey_invalid"
 	| "passkey_not_found"
 	| "passkey_already_registered"
+	| "passkey_on_device"
+	| "password_sign_in_disabled"
 	| "passkey_disabled"
 	| "passkey_counter_stale"
 	| "passkey_origin"
@@ -35,6 +37,8 @@ export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
 	passkey_invalid: "This passkey could not be verified.",
 	passkey_not_found: "This passkey is no longer registered.",
 	passkey_already_registered: "This passkey is already registered.",
+	passkey_on_device: "This device already has a passkey for this account. Use it to sign in.",
+	password_sign_in_disabled: "Password sign-in is turned off. Sign in with Cloudflare Access or a passkey.",
 	passkey_disabled: "This account is disabled.",
 	passkey_counter_stale: "This passkey could not be verified. Try again.",
 	passkey_origin: "Passkeys need a trusted HTTPS address for this installation.",

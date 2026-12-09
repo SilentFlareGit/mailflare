@@ -8,6 +8,8 @@ const ERROR_KEYS: Record<AuthErrorCode, TranslationKey> = {
 	passkey_invalid: "authError.passkeyInvalid",
 	passkey_not_found: "authError.passkeyNotFound",
 	passkey_already_registered: "authError.passkeyAlreadyRegistered",
+	passkey_on_device: "authError.passkeyOnDevice",
+	password_sign_in_disabled: "authError.passwordSignInDisabled",
 	passkey_disabled: "authError.accountDisabled",
 	passkey_counter_stale: "authError.passkeyInvalid",
 	passkey_origin: "authError.passkeyOrigin",

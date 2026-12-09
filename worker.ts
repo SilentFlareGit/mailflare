@@ -34,6 +34,7 @@ import {
 import { processAgentDraftJob } from "./src/lib/agent/jobs/utils";
 import { handleDavRequest, isDavPath } from "./src/lib/dav/handler";
 import { guardMtaStsHost, isMtaStsHost } from "./src/lib/deliverability/mta-sts";
+import { guardPasswordSignIn } from "./src/lib/fork/sign-in";
 export { RealtimeHub } from "./src/lib/realtime/hub";
 
 export default {
@@ -42,6 +43,9 @@ export default {
 		const requestUrl = new URL(request.url);
 		const blocked = guardMtaStsHost({ hostname: requestUrl.hostname, pathname: requestUrl.pathname, method: request.method });
 		if (blocked) return blocked;
+		// Fork (FORK.md): no landing page and no email/password sign-in, registration or reset.
+		const passwordOff = guardPasswordSignIn({ pathname: requestUrl.pathname, method: request.method });
+		if (passwordOff) return passwordOff;
 		// CalDAV/CardDAV use methods Next route handlers cannot express (PROPFIND, REPORT). They skip the D1 read
 		// session on purpose: a client that writes and then asks for changes must read its own writes.
 		if (isDavPath(requestUrl.pathname)) {

@@ -13,6 +13,8 @@ export type SecurityStatus = {
 	requireSecondFactor: boolean;
 	totpEnabled: boolean;
 	recoveryCodesLeft: number;
+	/** Fork: adding a passkey can be authorized through Cloudflare Access. */
+	accessStepUp?: boolean;
 	passkeys: PasskeySummary[];
 	error?: unknown;
 };
