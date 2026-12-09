@@ -4,6 +4,8 @@ import { requireSessionUser } from "@/lib/api/auth";
 import { hasPasswordHash } from "@/lib/auth/password";
 import { countUnusedRecoveryCodes } from "@/lib/auth/recovery-codes";
 import { listPasskeys } from "@/lib/auth/webauthn/credentials";
+import { readCloudflareAccessConfig } from "@/lib/auth/cloudflare-access-utils";
+import type { CloudflareAccessEnv } from "@/lib/auth/cloudflare-access-types";
 
 export async function GET(request: Request) {
 	const env = getEnv();
@@ -18,6 +20,8 @@ export async function GET(request: Request) {
 		requireSecondFactor: auth.user.requireSecondFactor,
 		totpEnabled: auth.user.totpEnabled,
 		recoveryCodesLeft,
+		// Fork (FORK.md): a new passkey can be authorized through Cloudflare Access.
+		accessStepUp: readCloudflareAccessConfig(env as CloudflareAccessEnv) !== null,
 		passkeys: passkeys
 			.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
 			.map((passkey) => ({

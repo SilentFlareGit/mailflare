@@ -59,8 +59,8 @@ is in the audit log (`mailbox.auto_create`).
 
 ### Sign-in through Cloudflare Access
 
-Besides passkeys and passwords, the login page offers **Email a code to my backup address**, which goes to
-`/api/auth/access`. A Cloudflare Access application guards only that path. Its login screen offers the
+The login page offers **Sign in with Cloudflare or a backup email code**, which goes to
+`/api/auth/access`, and passkeys (see "Cloudflare Access and passkeys only" below for what was removed). A Cloudflare Access application guards only that path. Its login screen offers the
 identity providers the application allows: here a Cloudflare account (members of this account) and a one-time
 code emailed to the backup address. After Access lets the browser through, the route checks Access's signed
 token itself (RS256 against the team's published keys, issuer, audience and lifetime;
@@ -75,6 +75,31 @@ Worker variables, all required to show the button:
   listed cannot sign in even when Access lets it through.
 
 An Access sign-in counts as a full sign-in: it does not ask for the account's second factor.
+
+### Cloudflare Access and passkeys only
+
+`PASSWORD_SIGN_IN` in `src/lib/fork/sign-in.ts` is `false`. `guardPasswordSignIn`, called first in the Worker's
+`fetch` (`worker.ts`), then:
+
+- sends `/` (the landing page) to `/login`, which sends a signed-in browser on to the inbox;
+- sends `/register`, `/forgot-password` and `/reset-password` to `/login`;
+- answers 403 (`password_sign_in_disabled`) on `/api/auth/login`, `/api/auth/register`, `/api/auth/device`
+  (email and password sign-in for the mobile apps) and `/api/auth/password-reset/*`.
+
+The login page shows only the Access button and **Sign in with a passkey**, and Settings > Security hides the
+Password section. Upstream's routes and the tests that drive them are untouched; set the constant to `true` to
+bring everything back.
+
+Adding a passkey asks the signed-in user to confirm it is them first (a step-up). An account without a password
+could only do that with a passkey it already has, so a phone without one could never add its own. The step-up
+dialog for a new passkey therefore also offers **Confirm with Cloudflare or a backup email code**, a full page
+load of `/api/auth/access?step_up=passkey.add`. Behind Access, the route checks the token as for a sign-in,
+requires the browser's current session to belong to the same account, mints an ordinary `passkey.add` step-up
+grant bound to that session (10 minutes, single use) and returns to `/settings/security#passkey-grant=<grant>`,
+where the passkey dialog opens and creates the passkey with it. The grant travels in the fragment, which is never
+sent to a server, and is useless without the session cookie. If the device already holds a passkey for the
+account (for example one synced through Google Password Manager), the dialog says so instead of failing
+silently.
 
 ### Custom domain only
 

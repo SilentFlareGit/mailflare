@@ -6,6 +6,7 @@ import { PasswordSettings } from "@/components/settings/password-settings";
 import { PasskeySettings } from "@/components/settings/passkey-settings";
 import { TwoStepSettings } from "@/components/settings/two-step-settings";
 import { DeviceSettings } from "@/components/settings/device-settings";
+import { PASSWORD_SIGN_IN } from "@/lib/fork/sign-in";
 
 export default function SecuritySettingsPage() {
 	const { t } = useLanguage();
@@ -17,11 +18,14 @@ export default function SecuritySettingsPage() {
 					<h2 className="text-lg font-semibold text-neutral-900">{t("signIn.methodsTitle")}</h2>
 					<p className="mt-1 text-sm text-neutral-500">{t("signIn.methodsDescription")}</p>
 				</div>
-				<div className="space-y-4">
-					<h3 className="text-sm font-semibold text-neutral-900">{t("signIn.passwordTitle")}</h3>
-					<PasswordSettings />
-				</div>
-				<div id="passkeys" className="scroll-mt-6 space-y-4 border-t border-neutral-100 pt-6">
+				{/* Fork (FORK.md): with password sign-in off, a password would only confuse. */}
+				{PASSWORD_SIGN_IN && (
+					<div className="space-y-4">
+						<h3 className="text-sm font-semibold text-neutral-900">{t("signIn.passwordTitle")}</h3>
+						<PasswordSettings />
+					</div>
+				)}
+				<div id="passkeys" className={PASSWORD_SIGN_IN ? "scroll-mt-6 space-y-4 border-t border-neutral-100 pt-6" : "scroll-mt-6 space-y-4"}>
 					<div>
 						<h3 className="text-sm font-semibold text-neutral-900">{t("passkey.settingsTitle")}</h3>
 						<p className="mt-1 text-sm text-neutral-500">{t("passkey.settingsDescription")}</p>
