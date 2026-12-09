@@ -1,6 +1,9 @@
+import { SHOW_ASSISTANT } from "@/lib/fork/assistant";
+
 const STORAGE_KEY = "mailflare-assistant-enabled";
 
 export function readInitialAssistantAvailability(): boolean | null {
+	if (!SHOW_ASSISTANT) return false;
 	if (typeof window === "undefined") return null;
 	try {
 		const stored = localStorage.getItem(STORAGE_KEY);

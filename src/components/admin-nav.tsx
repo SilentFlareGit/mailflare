@@ -28,6 +28,7 @@ import { SidebarHeader } from "./sidebar-header";
 import { SidebarScaffold } from "./sidebar-scaffold";
 import { useSidebar } from "./sidebar-state";
 import { showPricingLink } from "@/lib/fork/pricing";
+import { showAssistantLink } from "@/lib/fork/assistant";
 
 type AdminLinkPermission = "primary" | "domains" | "users";
 
@@ -114,7 +115,7 @@ export function AdminNav({ className }: { className?: string }) {
     <SidebarScaffold className={className} header={<SidebarHeader href="/inbox" label={t("account.admin")} />} footer={<SidebarFooter />}>
       <div className={cn("space-y-4", minimal && "space-y-2 pl-1")}>
         {sections.map((section, sectionIndex) => {
-          const links = section.links.filter((link) => canSee(link) && showPricingLink(link.href)).map(({ labelKey, ...link }): NavLink => ({ ...link, label: t(labelKey) }));
+          const links = section.links.filter((link) => canSee(link) && showPricingLink(link.href) && showAssistantLink(link.href)).map(({ labelKey, ...link }): NavLink => ({ ...link, label: t(labelKey) }));
           if (links.length === 0) return null;
 
           return (

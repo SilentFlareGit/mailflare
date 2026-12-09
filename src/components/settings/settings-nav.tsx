@@ -5,6 +5,7 @@ import { useLanguage } from "@/components/language-provider";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { cn } from "@/lib/utils";
 import { isActiveSettingsPath, settingsNavSections } from "./settings-nav-utils";
+import { showAssistantLink } from "@/lib/fork/assistant";
 
 export function SettingsNav({ section: activeSection, getHref }: { section: string; getHref: (section: string) => string }) {
 	const { t } = useLanguage();
@@ -12,7 +13,7 @@ export function SettingsNav({ section: activeSection, getHref }: { section: stri
 	const canManageMailboxes = user?.canManageMailboxes === true;
 	const sections = settingsNavSections.map((section) => ({
 		...section,
-		items: section.items.filter((item) => !item.requiresMailboxAccess || canManageMailboxes),
+		items: section.items.filter((item) => (!item.requiresMailboxAccess || canManageMailboxes) && showAssistantLink(item.href)),
 	}));
 
 	return (

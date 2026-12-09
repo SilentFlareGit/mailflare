@@ -89,6 +89,19 @@ the **Upgrade** button in the top bar, **Licenses** in the admin menu and on the
 licence buttons on the Branding page and the Accounts "Pro or Team required" notice. `/licenses` still opens if
 typed in. Set it to `true` to bring them back.
 
+### No AI assistant
+
+`SHOW_ASSISTANT` in `src/lib/fork/assistant.ts` is `false`, which hides the AI email assistant: the top-bar button
+and panel never appear (`/api/agent/availability` answers false), **Agent** is hidden in the admin menu and on
+the admin overview, and **MCP credentials** (servers the assistant connects to) in Settings. The server side is
+off through upstream's own switch, `agent_enabled = false` on the `app_settings` row `default` in D1 (what the hidden
+Agent page's toggle writes), which stops chat, automatic reply drafts and assistant jobs. It is not forced in code
+because upstream's tests drive the assistant and the upstream sync must keep them passing; a backup restored from
+before the switch was turned off turns it back on. `wrangler.jsonc` has no
+`ai` binding, so the Worker cannot call Workers AI. Drafts the assistant already wrote can still be reviewed and
+sent. The `/mcp` server for external MCP clients is not the assistant and stays on. To bring the assistant back,
+set `SHOW_ASSISTANT` to `true`, turn the switch on in Admin > Agent, and restore `"ai": { "binding": "AI", "remote": true }` in `wrangler.jsonc`.
+
 ### Migration from mailroom
 
 `scripts/migrate-from-mailroom.mjs` copies mail from the earlier mailroom Worker (its D1 database and R2

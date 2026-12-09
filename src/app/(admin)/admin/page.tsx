@@ -8,6 +8,7 @@ import { AdminUpdateCard } from "@/components/admin-update-card";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { showPricingLink } from "@/lib/fork/pricing";
+import { showAssistantLink } from "@/lib/fork/assistant";
 
 type AdminSection = {
 	href: string;
@@ -100,7 +101,7 @@ export default function AdminSettingsPage() {
 				</p>
 			</div>
 			<div className="grid lg:grid-cols-2 gap-4">
-				{sections.filter((section) => canSee(section) && showPricingLink(section.href)).map((section) => {
+				{sections.filter((section) => canSee(section) && showPricingLink(section.href) && showAssistantLink(section.href)).map((section) => {
 					const Icon = section.icon;
 
 					return (
